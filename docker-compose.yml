@@ -1,0 +1,37 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - DB_PATH=/app/data/alpha.db
+      - PYTHONPATH=/app
+    networks:
+      - invnet
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  simulate:
+    build: .
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      - PYTHONPATH=/app
+      - API_BASE_URL=http://api:8000/api/v1
+    command: python scripts/simulate_business.py
+    networks:
+      - invnet
+    profiles:
+      - simulate
+
+networks:
+  invnet:
+    driver: bridge

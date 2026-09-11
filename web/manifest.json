@@ -1,0 +1,9 @@
+{
+  "name": "Alpha Inventory",
+  "short_name": "AlphaInv",
+  "start_url": "/static/reorder.html",
+  "display": "standalone",
+  "background_color": "#1a1a2e",
+  "theme_color": "#1a1a2e",
+  "icons": [{"src": "/static/icon.png", "sizes": "192x192", "type": "image/png"}]
+}

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Receiving & Reorder Report</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #333; }
+        .header { background: #1a2332; color: #fff; padding: 20px 30px; display: flex; justify-content: space-between; align-items: center; }
+        .header h1 { font-size: 22px; font-weight: 600; }
+        .header .actions { display: flex; gap: 10px; align-items: center; }
+        .btn { padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 500; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+        .btn-csv { background: #27ae60; color: #fff; }
+        .btn-pdf { background: #e74c3c; color: #fff; }
+        .btn-refresh { background: #3498db; color: #fff; }
+        .btn:hover { opacity: 0.88; }
+        .auto-toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #ccc; }
+        .auto-toggle input { cursor: pointer; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .section { background: #fff; border-radius: 8px; margin-bottom: 20px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .section-header { background: #2c3e50; color: #fff; padding: 12px 20px; font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+        .section-header .count { background: rgba(255,255,255,0.2); padding: 2px 10px; border-radius: 12px; font-size: 12px; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background: #34495e; color: #fff; padding: 10px 12px; text-align: left; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+        td { padding: 8px 12px; border-bottom: 1px solid #eee; font-size: 13px; }
+        tr:hover { background: #f8f9fa; }
+        .badge { padding: 2px 8px; border-radius: 3px; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+        .badge-fresh { background: #d4edda; color: #155724; }
+        .badge-expiring { background: #fff3cd; color: #856404; }
+        .badge-expired { background: #f8d7da; color: #721c24; }
+        .reorder-row { background: #ffe0e0 !important; }
+        .reorder-row td:first-child { font-weight: 700; }
+        .reorder-flag { color: #e74c3c; font-weight: 700; font-size: 12px; }
+        .timestamp { font-size: 12px; color: #999; margin-top: 5px; }
+        .loading { text-align: center; padding: 40px; color: #999; font-size: 14px; }
+        .error { text-align: center; padding: 40px; color: #e74c3c; font-size: 14px; }
+        .empty { text-align: center; padding: 30px; color: #999; font-size: 14px; }
+        .collapse-btn { background: none; border: none; color: #fff; cursor: pointer; font-size: 14px; }
+        .collapsed { display: none; }
+        .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+        .stat-card { background: #fff; border-radius: 8px; padding: 16px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .stat-card .label { font-size: 11px; text-transform: uppercase; color: #999; letter-spacing: 0.5px; }
+        .stat-card .value { font-size: 28px; font-weight: 700; margin-top: 4px; }
+        .stat-card .value.alert { color: #e74c3c; }
+        .stat-card .value.warn { color: #f39c12; }
+        .stat-card .value.ok { color: #27ae60; }
+        @media print { .header .actions { display: none; } .section { box-shadow: none; border: 1px solid #ddd; } }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1>Receiving & Reorder Report</h1>
+            <div class="timestamp" id="lastUpdated">Loading...</div>
+        </div>
+        <div class="actions">
+            <label class="auto-toggle">
+                <input type="checkbox" id="autoRefresh"> Auto-refresh (5m)
+            </label>
+            <a href="/api/v1/reorder/export/csv" class="btn btn-csv">CSV</a>
+            <a href="/api/v1/reorder/export/pdf" class="btn btn-pdf">PDF</a>
+            <button onclick="loadReport()" class="btn btn-refresh">Refresh</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="stat-grid" id="statGrid"></div>
+        <div id="reportContent">
+            <div class="loading">Loading report data...</div>
+        </div>
+    </div>
+
+    <script>
+        let autoRefreshInterval = null;
+
+        async function loadReport() {
+            try {
+                const res = await fetch('/api/v1/reorder/full');
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                renderReport(data);
+            } catch (err) {
+                document.getElementById('reportContent').innerHTML = `<div class="error">Failed to load: ${err.message}<br><br>Is the server running?</div>`;
+                document.getElementById('lastUpdated').textContent = 'Error';
+            }
+        }
+
+        function renderReport(data) {
+            document.getElementById('lastUpdated').textContent = `Last updated: ${new Date().toLocaleString()}`;
+
+            const items = data.reorder_items || [];
+            const reorderCount = items.filter(i => i.needs_reorder).length;
+            const expiringCount = (data.receiving_log || []).filter(b => b.freshness === 'EXPIRING').length;
+            const expiredCount = (data.receiving_log || []).filter(b => b.freshness === 'EXPIRED').length;
+            const burnCount = (data.burn_history || []).length;
+
+            document.getElementById('statGrid').innerHTML = `
+                <div class="stat-card"><div class="label">Items Tracked</div><div class="value">${items.length}</div></div>
+                <div class="stat-card"><div class="label">Need Reorder</div><div class="value ${reorderCount > 0 ? 'alert' : 'ok'}">${reorderCount}</div></div>
+                <div class="stat-card"><div class="label">Expiring Soon</div><div class="value ${expiringCount > 0 ? 'warn' : 'ok'}">${expiringCount}</div></div>
+                <div class="stat-card"><div class="label">Burns (30d)</div><div class="value">${burnCount}</div></div>
+            `;
+
+            let html = '';
+
+            // Section 1: Receiving Log
+            html += `<div class="section"><div class="section-header">Truck Receiving Log (Last 30 Days) <span class="count">${(data.receiving_log || []).length}</span></div>`;
+            if (data.receiving_log && data.receiving_log.length > 0) {
+                html += `<table><thead><tr><th>Item</th><th>Qty In</th><th>Qty Left</th><th>Received</th><th>Expires</th><th>Status</th></tr></thead><tbody>`;
+                data.receiving_log.forEach(b => {
+                    html += `<tr><td>${b.name}</td><td>${b.qty_received.toFixed(1)}</td><td>${b.qty_remaining.toFixed(1)}</td><td>${b.received_date.slice(0,10)}</td><td>${(b.expiry_date || 'N/A').slice(0,10)}</td><td><span class="badge badge-${b.freshness.toLowerCase()}">${b.freshness}</span></td></tr>`;
+                });
+                html += `</tbody></table>`;
+            } else { html += `<div class="empty">No receiving data</div>`; }
+            html += `</div>`;
+
+            // Section 2: Reorder Sheet
+            const reorderItems = items.filter(i => i.needs_reorder);
+            html += `<div class="section"><div class="section-header">Reorder Sheet — Action Needed <span class="count">${reorderItems.length}</span></div>`;
+            if (reorderItems.length > 0) {
+                html += `<table><thead><tr><th>Item</th><th>Stock</th><th>Par</th><th>Order Qty</th><th>Vel/day</th><th>Days Stock</th><th></th></tr></thead><tbody>`;
+                reorderItems.forEach(i => {
+                    html += `<tr class="reorder-row"><td>${i.name}</td><td>${i.current_stock.toFixed(1)} ${i.unit}</td><td>${i.par_level.toFixed(1)}</td><td>${i.reorder_qty.toFixed(1)} ${i.unit}</td><td>${i.daily_velocity.toFixed(2)}</td><td>${i.days_of_stock ? i.days_of_stock + 'd' : 'N/A'}</td><td><span class="reorder-flag">REORDER</span></td></tr>`;
+                });
+                html += `</tbody></table>`;
+            } else { html += `<div class="empty">All items above par — no reordering needed</div>`; }
+            html += `</div>`;
+
+            // Section 3: Full Inventory
+            html += `<div class="section"><div class="section-header">Full Inventory Status <span class="count">${items.length}</span></div>`;
+            if (items.length > 0) {
+                html += `<table><thead><tr><th>Item</th><th>Stock</th><th>Par</th><th>Target</th><th>7d Burns</th><th>Vel/day</th><th>Days Left</th><th>Batches</th><th></th></tr></thead><tbody>`;
+                items.forEach(i => {
+                    html += `<tr class="${i.needs_reorder ? 'reorder-row' : ''}"><td>${i.name}</td><td>${i.current_stock.toFixed(1)}</td><td>${i.par_level.toFixed(1)}</td><td>${i.target_stock.toFixed(1)}</td><td>${i.burned_7d.toFixed(1)}</td><td>${i.daily_velocity.toFixed(2)}</td><td>${i.days_of_stock ? i.days_of_stock + 'd' : 'N/A'}</td><td>${i.active_batches.length}</td><td>${i.needs_reorder ? '<span class="reorder-flag">REORDER</span>' : ''}</td></tr>`;
+                });
+                html += `</tbody></table>`;
+            } else { html += `<div class="empty">No items</div>`; }
+            html += `</div>`;
+
+            // Section 4: Batch Breakdown
+            html += `<div class="section"><div class="section-header">Batch Breakdown (Active Stock)</div>`;
+            const itemsWithBatches = items.filter(i => i.active_batches.length > 0);
+            if (itemsWithBatches.length > 0) {
+                itemsWithBatches.forEach(i => {
+                    html += `<div style="padding: 10px 20px; font-weight: 600; border-bottom: 1px solid #eee;">${i.name} (${i.current_stock.toFixed(1)} ${i.unit} total)</div>`;
+                    html += `<table><thead><tr><th>Batch</th><th>Remaining</th><th>Received</th><th>Qty Received</th><th>Expires</th><th>Status</th></tr></thead><tbody>`;
+                    i.active_batches.forEach(b => {
+                        html += `<tr><td>#${b.id}</td><td>${b.qty_remaining.toFixed(1)}</td><td>${b.received_date.slice(0,10)}</td><td>${b.qty_received.toFixed(1)}</td><td>${(b.expiry_date || 'N/A').slice(0,10)}</td><td><span class="badge badge-${b.freshness.toLowerCase()}">${b.freshness}</span></td></tr>`;
+                    });
+                    html += `</tbody></table>`;
+                });
+            } else { html += `<div class="empty">No active batches</div>`; }
+            html += `</div>`;
+
+            // Section 5: Burn Log
+            html += `<div class="section"><div class="section-header"><span>Burn Log (Last 30 Days) <span class="count">${(data.burn_history || []).length}</span></span><button class="collapse-btn" onclick="toggleSection(this)">[hide]</button></div>`;
+            if (data.burn_history && data.burn_history.length > 0) {
+                html += `<table><thead><tr><th>Item</th><th>Qty Burned</th><th>Ticket</th><th>Batch</th><th>Timestamp</th></tr></thead><tbody>`;
+                data.burn_history.forEach(b => {
+                    html += `<tr><td>${b.name}</td><td>${b.qty_burned.toFixed(1)}</td><td>${b.ticket_id}</td><td>#${b.batch_id}</td><td>${b.timestamp.slice(0,16)}</td></tr>`;
+                });
+                html += `</tbody></table>`;
+            } else { html += `<div class="empty">No burn data</div>`; }
+            html += `</div>`;
+
+            document.getElementById('reportContent').innerHTML = html;
+        }
+
+        function toggleSection(btn) {
+            const section = btn.closest('.section');
+            const table = section.querySelector('table');
+            if (table) { table.classList.toggle('collapsed'); btn.textContent = table.classList.contains('collapsed') ? '[show]' : '[hide]'; }
+        }
+
+        document.getElementById('autoRefresh').addEventListener('change', function() {
+            if (this.checked) {
+                autoRefreshInterval = setInterval(loadReport, 300000);
+            } else {
+                clearInterval(autoRefreshInterval);
+            }
+        });
+
+        loadReport();
+    </script>
+</body>
+</html>

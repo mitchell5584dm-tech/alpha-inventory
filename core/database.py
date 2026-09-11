@@ -102,8 +102,10 @@ class Database:
                     (burn.burn_uuid, burn.item_id, take, batch_id,
                      burn.ticket_id, burn.timestamp.isoformat(), "completed"))
                 remaining -= take
-            c.execute("UPDATE items SET stock = stock - ?, updated_at = ? WHERE id = ?",
-                      (burn.quantity, datetime.now().isoformat(), burn.item_id))
+            c.execute("""UPDATE items SET stock = 
+                      (SELECT COALESCE(SUM(qty_remaining), 0) FROM batches WHERE item_id = ?),
+                      updated_at = ? WHERE id = ?""",
+                      (burn.item_id, datetime.now().isoformat(), burn.item_id))
             return True, "Burn completed"
 
     def record_count(self, item_id: int, actual: float, notes: str = None) -> Dict[str, Any]:
