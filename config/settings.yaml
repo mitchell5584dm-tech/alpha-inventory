@@ -1,0 +1,16 @@
+environment: development
+database:
+  path: data/alpha.db
+  journal_mode: WAL
+  timeout: 30.0
+server:
+  host: 0.0.0.0
+  port: 8000
+  log_level: info
+  reload: true
+inventory:
+  variance_tolerance: 0.04
+  auto_alert_on_variance: true
+export:
+  default_format: json
+  output_dir: exports

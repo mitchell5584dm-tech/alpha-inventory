@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>alpha-inventory</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>alpha-inventory</h1>
+            <p class="subtitle">FIFO Inventory Management</p>
+        </header>
+        <nav class="tabs">
+            <button class="tab-btn active" onclick="showTab('stock', this)">Stock</button>
+            <button class="tab-btn" onclick="showTab('burn', this)">Burn</button>
+            <button class="tab-btn" onclick="showTab('count', this)">Count</button>
+            <button class="tab-btn" onclick="showTab('variance', this)">Variance</button>
+        </nav>
+        <div id="stock-tab" class="tab-content active">
+            <h2>Current Stock</h2>
+            <div id="stock-list" class="stock-grid"><div class="loading">Loading...</div></div>
+        </div>
+        <div id="burn-tab" class="tab-content">
+            <h2>Record Burn</h2>
+            <form id="burn-form" class="form">
+                <div class="form-group"><label>Item</label><select id="burn-item" required></select></div>
+                <div class="form-group"><label>Quantity</label><input type="number" id="burn-qty" step="0.01" required></div>
+                <div class="form-group"><label>Ticket ID</label><input type="text" id="burn-ticket" required placeholder="POS-001"></div>
+                <button type="submit" class="btn btn-primary">Burn Inventory</button>
+            </form>
+            <div id="burn-result"></div>
+        </div>
+        <div id="count-tab" class="tab-content">
+            <h2>Physical Count</h2>
+            <form id="count-form" class="form">
+                <div class="form-group"><label>Item</label><select id="count-item" required></select></div>
+                <div class="form-group"><label>Actual Count</label><input type="number" id="count-qty" step="0.01" required></div>
+                <div class="form-group"><label>Notes (optional)</label><input type="text" id="count-notes" placeholder="Theft, spoilage, etc."></div>
+                <button type="submit" class="btn btn-primary">Record Count</button>
+            </form>
+            <div id="count-result"></div>
+        </div>
+        <div id="variance-tab" class="tab-content">
+            <h2>Variance History</h2>
+            <div id="variance-list"><div class="loading">Loading...</div></div>
+        </div>
+    </div>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>
