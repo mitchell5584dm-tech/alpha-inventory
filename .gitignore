@@ -7,3 +7,6 @@ data/
 .env
 server.log
 .pytest_cache/
+build/
+dist/
+nohup.out
