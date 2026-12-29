@@ -45,3 +45,9 @@ async def root():
 @app.get("/health")
 async def health_check():
     return {"status": "healthy", "database": deps.db is not None}
+
+
+from api.routes.reports import router as reports_router
+from api.pos_webhook import router as pos_webhook_router
+
+app.include_router(reports_router, prefix="/api/v1")
