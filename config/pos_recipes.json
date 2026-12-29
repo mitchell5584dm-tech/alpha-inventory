@@ -1,0 +1,22 @@
+{
+  "Classic Smash Burger": {
+    "DN-05": 6.0,
+    "DN-11": 1.5,
+    "DN-14": 1.0
+  },
+  "16in Cheese Pizza": {
+    "PZ-03": 14.0,
+    "PZ-09": 6.0,
+    "PZ-01": 10.0
+  },
+  "16in Pepperoni Pizza": {
+    "PZ-03": 14.0,
+    "PZ-09": 6.0,
+    "PZ-01": 9.0,
+    "PZ-02": 3.5
+  },
+  "10pc Jumbo Wings": {
+    "DN-04": 16.0,
+    "DN-13": 2.0
+  }
+}
