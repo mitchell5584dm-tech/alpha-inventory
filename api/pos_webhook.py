@@ -4,21 +4,21 @@ import hmac
 import hashlib
 import base64
 from pathlib import Path
+import requests
 from fastapi import APIRouter, Request, HTTPException, Header
-
-# Adjust this import to match your exact module/function name inside core/
-# e.g., from core.fifo import deduct_fifo_batch
-# or:   from core.engine import consume_stock
 
 router = APIRouter(prefix="/webhooks/square", tags=["POS Webhooks"])
 
 RECIPE_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "pos_recipes.json"
+API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000/api/v1")
+
 
 def load_recipes() -> dict:
     if not RECIPE_CONFIG_PATH.exists():
         return {}
     with open(RECIPE_CONFIG_PATH, "r", encoding="utf-8") as f:
         return json.load(f)
+
 
 def verify_square_signature(raw_body: bytes, signature: str) -> bool:
     sig_key = os.getenv("SQUARE_WEBHOOK_SIGNATURE_KEY", "")
@@ -30,6 +30,7 @@ def verify_square_signature(raw_body: bytes, signature: str) -> bool:
     digest = hmac.new(sig_key.encode("utf-8"), payload, hashlib.sha256).digest()
     expected = base64.b64encode(digest).decode("utf-8")
     return hmac.compare_digest(expected, signature)
+
 
 @router.post("/order-paid")
 async def square_order_paid(
@@ -51,32 +52,45 @@ async def square_order_paid(
     order_id = payment.get("order_id")
     line_items = payment.get("order_details", {}).get("line_items", [])
     recipes = load_recipes()
-    processed = []
 
-    for item in line_items:
-        item_name = item.get("name", "").strip()
-        qty = float(item.get("quantity", 1))
-        bom = recipes.get(item_name)
+    # Fetch current item name -> item_id map from alpha-inventory
+    items_resp = requests.get(f"{API_BASE_URL}/items", timeout=5)
+    if items_resp.status_code >= 400:
+        raise HTTPException(status_code=502, detail="Failed to fetch inventory items")
+    item_id_map = {item["name"]: item["id"] for item in items_resp.json()}
+
+    processed = []
+    for line in line_items:
+        menu_item = line.get("name", "").strip()
+        qty = float(line.get("quantity", 1))
+        bom = recipes.get(menu_item)
         if not bom:
             continue
 
-        for sku, oz_per_item in bom.items():
-            deduct_oz = round(oz_per_item * qty, 4)
-            idempotency_key = f"sq_{order_id}_{sku}"
+        for ingredient_name, unit_qty in bom.items():
+            item_id = item_id_map.get(ingredient_name)
+            if not item_id:
+                continue
 
-            # WIRE YOUR CORE FIFO ENGINE CALL HERE:
-            # result = deduct_fifo_batch(
-            #     sku=sku,
-            #     quantity=deduct_oz,
-            #     idempotency_key=idempotency_key,
-            #     source="square_pos"
-            # )
+            burn_qty = round(unit_qty * qty, 4)
+            ticket_id = f"sq_{order_id}_{item_id}"
+
+            burn_resp = requests.post(
+                f"{API_BASE_URL}/burn",
+                json={
+                    "item_id": item_id,
+                    "quantity": burn_qty,
+                    "ticket_id": ticket_id,
+                },
+                timeout=5,
+            )
 
             processed.append({
-                "sku": sku,
-                "deduct_oz": deduct_oz,
-                "idempotency_key": idempotency_key,
+                "ingredient": ingredient_name,
+                "item_id": item_id,
+                "burned": burn_qty,
+                "ticket_id": ticket_id,
+                "status_code": burn_resp.status_code,
             })
 
     return {"status": "ok", "order_id": order_id, "deductions": processed}
-
