@@ -1,22 +1,18 @@
 {
   "Classic Smash Burger": {
-    "DN-05": 6.0,
-    "DN-11": 1.5,
-    "DN-14": 1.0
+    "Ground Beef": 0.375,
+    "Burger Buns": 1.0,
+    "Romaine Lettuce": 0.125
   },
   "16in Cheese Pizza": {
-    "PZ-03": 14.0,
-    "PZ-09": 6.0,
-    "PZ-01": 10.0
+    "Mozzarella Cheese": 0.625,
+    "Tomato Sauce": 6.0,
+    "Olive Oil": 0.5,
+    "Fresh Basil": 0.25
   },
-  "16in Pepperoni Pizza": {
-    "PZ-03": 14.0,
-    "PZ-09": 6.0,
-    "PZ-01": 9.0,
-    "PZ-02": 3.5
-  },
-  "10pc Jumbo Wings": {
-    "DN-04": 16.0,
-    "DN-13": 2.0
+  "Grilled Chicken Salad": {
+    "Chicken Breast": 0.5,
+    "Romaine Lettuce": 1.0,
+    "Olive Oil": 1.0
   }
 }
