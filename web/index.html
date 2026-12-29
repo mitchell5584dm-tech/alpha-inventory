@@ -3,27 +3,54 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>alpha-inventory</title>
+    <title>alpha-inventory — Rush Mode</title>
     <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        .env-badge { display:inline-block; padding:4px 10px; border-radius:4px; font-weight:700; font-size:0.8rem; margin-bottom:8px; }
+        .env-private { background:#1B365D; color:#fff; }
+        .env-twin { background:#B7791F; color:#fff; }
+        .rush-bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:#F7FAFC; border:1px solid #CBD5E0; padding:12px; border-radius:8px; margin-bottom:16px; }
+        .rush-bar input { flex:1; min-width:180px; padding:12px; font-size:1rem; border:1px solid #A0AEC0; border-radius:6px; }
+        .btn-rush { padding:14px 18px; font-size:1rem; font-weight:700; border:none; border-radius:6px; cursor:pointer; text-decoration:none; display:inline-block; text-align:center; }
+        .btn-pdf { background:#2B6CB0; color:#fff; }
+        .btn-arcana { background:#276749; color:#fff; }
+        .btn-reorder { background:#4A5568; color:#fff; }
+        .tab-btn { padding:14px 18px !important; font-size:1.05rem !important; font-weight:700 !important; }
+        .btn-primary { padding:16px !important; font-size:1.1rem !important; width:100%; }
+        .alert-box { margin-top:14px; padding:12px; border-radius:6px; background:#EDF2F7; font-size:0.95rem; }
+        .hike-flag { color:#C53030; font-weight:700; margin-top:6px; }
+    </style>
 </head>
 <body>
     <div class="container">
         <header>
+            <div id="env-indicator" class="env-badge env-private">PRIVATE KITCHEN ENGINE</div>
             <h1>alpha-inventory</h1>
-            <p class="subtitle">FIFO Inventory Management</p>
+            <p class="subtitle">Ounce-Level FIFO Control &bull; Sub-4% Variance Guarantee</p>
         </header>
+
+        <div class="rush-bar">
+            <input type="text" id="client-name" value="Melbourne Corner Diner" placeholder="Kitchen / Client Name">
+            <button type="button" class="btn-rush btn-pdf" onclick="downloadReport('pdf')">Audit PDF</button>
+            <button type="button" class="btn-rush btn-arcana" onclick="downloadReport('arcana')">Seal .arcana Vault</button>
+            <a href="/static/reorder.html" class="btn-rush btn-reorder">Reorder Sheet</a>
+        </div>
+
         <nav class="tabs">
             <button class="tab-btn active" onclick="showTab('stock', this)">Stock</button>
-            <button class="tab-btn" onclick="showTab('burn', this)">Burn</button>
+            <button class="tab-btn" onclick="showTab('burn', this)">Rush Burn</button>
             <button class="tab-btn" onclick="showTab('count', this)">Count</button>
+            <button class="tab-btn" onclick="showTab('invoice', this)">Invoice CSV</button>
             <button class="tab-btn" onclick="showTab('variance', this)">Variance</button>
         </nav>
+
         <div id="stock-tab" class="tab-content active">
             <h2>Current Stock</h2>
             <div id="stock-list" class="stock-grid"><div class="loading">Loading...</div></div>
         </div>
+
         <div id="burn-tab" class="tab-content">
-            <h2>Record Burn</h2>
+            <h2>Record Rush Burn</h2>
             <form id="burn-form" class="form">
                 <div class="form-group"><label>Item</label><select id="burn-item" required></select></div>
                 <div class="form-group"><label>Quantity</label><input type="number" id="burn-qty" step="0.01" required></div>
@@ -32,6 +59,7 @@
             </form>
             <div id="burn-result"></div>
         </div>
+
         <div id="count-tab" class="tab-content">
             <h2>Physical Count</h2>
             <form id="count-form" class="form">
@@ -42,11 +70,67 @@
             </form>
             <div id="count-result"></div>
         </div>
+
+        <div id="invoice-tab" class="tab-content">
+            <h2>Vendor Invoice CSV Upload</h2>
+            <form id="invoice-form" class="form" onsubmit="uploadInvoiceCsv(event)">
+                <div class="form-group"><label>Distributor / Vendor</label><input type="text" id="inv-vendor" value="Sysco Central FL" required></div>
+                <div class="form-group"><label>Invoice Number</label><input type="text" id="inv-number" value="INV-2026-001" required></div>
+                <div class="form-group"><label>Invoice CSV (item_name, quantity, unit_cost, expiry_date)</label><input type="file" id="inv-file" accept=".csv" required></div>
+                <button type="submit" class="btn btn-primary">Receive Batches &amp; Check Price Creep</button>
+            </form>
+            <div id="invoice-result"></div>
+        </div>
+
         <div id="variance-tab" class="tab-content">
             <h2>Variance History</h2>
             <div id="variance-list"><div class="loading">Loading...</div></div>
         </div>
     </div>
+
     <script src="/static/js/app.js"></script>
+    <script>
+        (function() {
+            const badge = document.getElementById("env-indicator");
+            if (window.location.port === "8001") {
+                badge.textContent = "DIGITAL TWIN SANDBOX (PORT 8001)";
+                badge.className = "env-badge env-twin";
+            } else {
+                badge.textContent = "PRIVATE KITCHEN ENGINE (127.0.0.1:8000)";
+            }
+        })();
+
+        function downloadReport(kind) {
+            const client = encodeURIComponent(document.getElementById("client-name").value || "Kitchen Partner");
+            window.location.href = `/api/v1/reports/${kind}?client_name=${client}`;
+        }
+
+        async function uploadInvoiceCsv(e) {
+            e.preventDefault();
+            const out = document.getElementById("invoice-result");
+            out.innerHTML = "<div class='alert-box'>Processing invoice...</div>";
+            const fd = new FormData();
+            fd.append("vendor_name", document.getElementById("inv-vendor").value);
+            fd.append("invoice_number", document.getElementById("inv-number").value);
+            fd.append("file", document.getElementById("inv-file").files[0]);
+            try {
+                const res = await fetch("/api/v1/invoices/upload-csv", { method: "POST", body: fd });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || "Upload failed");
+                let html = `<div class='alert-box'><strong>Invoice #${data.invoice_number}</strong>: Received ${data.batches_received} FIFO batches.`;
+                if (data.price_hike_alerts && data.price_hike_alerts.length) {
+                    data.price_hike_alerts.forEach(a => {
+                        html += `<div class='hike-flag'>PRICE CREEP ALERT: ${a.item_name} ($${a.baseline_cost} -> $${a.billed_cost}, +${a.hike_percent}%, +$${a.extra_invoice_cost} overcharge)</div>`;
+                    });
+                } else {
+                    html += `<div>All billed prices within 3.0% baseline tolerance.</div>`;
+                }
+                html += "</div>";
+                out.innerHTML = html;
+            } catch (err) {
+                out.innerHTML = `<div class='alert-box hike-flag'>Error: ${err.message}</div>`;
+            }
+        }
+    </script>
 </body>
 </html>

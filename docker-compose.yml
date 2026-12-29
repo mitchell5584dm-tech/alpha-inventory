@@ -2,7 +2,7 @@ services:
   api:
     build: .
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./data:/app/data
       - ./config:/app/config
@@ -34,6 +34,22 @@ services:
       - invnet
     profiles:
       - simulate
+
+  twin-api:
+    build: .
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./twin_data:/app/data
+      - ./config:/app/config
+    environment:
+      - DB_PATH=/app/data/alpha.db
+      - PYTHONPATH=/app
+      - SQUARE_WEBHOOK_SIGNATURE_KEY=testsecret
+      - SQUARE_WEBHOOK_URL=http://localhost:8001/api/v1/webhooks/square/order-paid
+    networks:
+      - invnet
+    restart: unless-stopped
 
 networks:
   invnet:

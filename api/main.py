@@ -51,3 +51,6 @@ from api.routes.reports import router as reports_router
 from api.pos_webhook import router as pos_webhook_router
 
 app.include_router(reports_router, prefix="/api/v1")
+
+from api.routes.invoices import router as invoices_router
+app.include_router(invoices_router, prefix="/api/v1")

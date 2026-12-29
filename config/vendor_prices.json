@@ -1,0 +1,10 @@
+{
+  "Chicken Breast": {"baseline_unit_cost": 2.85, "vendor": "Sysco Central FL"},
+  "Romaine Lettuce": {"baseline_unit_cost": 1.40, "vendor": "FreshPoint"},
+  "Mozzarella Cheese": {"baseline_unit_cost": 3.10, "vendor": "Sysco Central FL"},
+  "Tomato Sauce": {"baseline_unit_cost": 0.08, "vendor": "US Foods"},
+  "Burger Buns": {"baseline_unit_cost": 0.32, "vendor": "Flowers Baking"},
+  "Ground Beef": {"baseline_unit_cost": 4.20, "vendor": "Sysco Central FL"},
+  "Olive Oil": {"baseline_unit_cost": 0.24, "vendor": "US Foods"},
+  "Fresh Basil": {"baseline_unit_cost": 1.75, "vendor": "FreshPoint"}
+}
