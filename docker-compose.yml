@@ -5,9 +5,12 @@ services:
       - "8000:8000"
     volumes:
       - ./data:/app/data
+      - ./config:/app/config
     environment:
       - DB_PATH=/app/data/alpha.db
       - PYTHONPATH=/app
+      - SQUARE_WEBHOOK_SIGNATURE_KEY=${SQUARE_WEBHOOK_SIGNATURE_KEY:-}
+      - SQUARE_WEBHOOK_URL=${SQUARE_WEBHOOK_URL:-}
     networks:
       - invnet
     restart: unless-stopped
