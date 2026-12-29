@@ -1,96 +1,46 @@
-import os
-import json
-import hmac
-import hashlib
-import base64
+import os, json, hmac, hashlib, base64, requests, asyncio
 from pathlib import Path
-import requests
 from fastapi import APIRouter, Request, HTTPException, Header
 
 router = APIRouter(prefix="/webhooks/square", tags=["POS Webhooks"])
+RECIPE_PATH = Path(__file__).resolve().parent.parent / "config" / "pos_recipes.json"
+API_BASE = os.getenv("API_BASE_URL", "http://localhost:8000/api/v1")
 
-RECIPE_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "pos_recipes.json"
-API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000/api/v1")
-
-
-def load_recipes() -> dict:
-    if not RECIPE_CONFIG_PATH.exists():
-        return {}
-    with open(RECIPE_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)
-
-
-def verify_square_signature(raw_body: bytes, signature: str) -> bool:
-    sig_key = os.getenv("SQUARE_WEBHOOK_SIGNATURE_KEY", "")
-    notification_url = os.getenv("SQUARE_WEBHOOK_URL", "")
-    if not sig_key or not notification_url or not signature:
+def verify_sig(raw: bytes, sig: str) -> bool:
+    k = os.getenv("SQUARE_WEBHOOK_SIGNATURE_KEY", "")
+    u = os.getenv("SQUARE_WEBHOOK_URL", "")
+    if not k or not u or not sig:
         return False
-
-    payload = notification_url.encode("utf-8") + raw_body
-    digest = hmac.new(sig_key.encode("utf-8"), payload, hashlib.sha256).digest()
-    expected = base64.b64encode(digest).decode("utf-8")
-    return hmac.compare_digest(expected, signature)
-
+    expected = base64.b64encode(hmac.new(k.encode(), u.encode() + raw, hashlib.sha256).digest()).decode()
+    return hmac.compare_digest(expected, sig)
 
 @router.post("/order-paid")
-async def square_order_paid(
-    request: Request,
-    x_square_hmacsha256_signature: str = Header(None),
-):
-    raw_body = await request.body()
-    if not verify_square_signature(raw_body, x_square_hmacsha256_signature):
+async def square_order_paid(request: Request, x_square_hmacsha256_signature: str = Header(None)):
+    raw = await request.body()
+    if not verify_sig(raw, x_square_hmacsha256_signature):
         raise HTTPException(status_code=401, detail="Invalid Square signature")
-
     event = await request.json()
     if event.get("type") != "payment.updated":
-        return {"status": "ignored", "reason": "unhandled_event_type"}
-
+        return {"status": "ignored"}
     payment = event.get("data", {}).get("object", {}).get("payment", {})
     if payment.get("status") != "COMPLETED":
-        return {"status": "ignored", "reason": "payment_not_completed"}
-
+        return {"status": "ignored"}
     order_id = payment.get("order_id")
-    line_items = payment.get("order_details", {}).get("line_items", [])
-    recipes = load_recipes()
-
-    # Fetch current item name -> item_id map from alpha-inventory
-    items_resp = requests.get(f"{API_BASE_URL}/items", timeout=5)
-    if items_resp.status_code >= 400:
-        raise HTTPException(status_code=502, detail="Failed to fetch inventory items")
-    item_id_map = {item["name"]: item["id"] for item in items_resp.json()}
-
-    processed = []
-    for line in line_items:
-        menu_item = line.get("name", "").strip()
-        qty = float(line.get("quantity", 1))
-        bom = recipes.get(menu_item)
+    recipes = json.loads(RECIPE_PATH.read_text()) if RECIPE_PATH.exists() else {}
+    items_resp = await asyncio.to_thread(requests.get, f"{API_BASE}/stock", timeout=5)
+    id_map = {i["name"]: i["id"] for i in items_resp.json()}
+    out = []
+    for line in payment.get("order_details", {}).get("line_items", []):
+        bom = recipes.get(line.get("name", "").strip())
         if not bom:
             continue
-
-        for ingredient_name, unit_qty in bom.items():
-            item_id = item_id_map.get(ingredient_name)
-            if not item_id:
+        qty = float(line.get("quantity", 1))
+        for ing, unit_qty in bom.items():
+            iid = id_map.get(ing)
+            if not iid:
                 continue
-
             burn_qty = round(unit_qty * qty, 4)
-            ticket_id = f"sq_{order_id}_{item_id}"
-
-            burn_resp = requests.post(
-                f"{API_BASE_URL}/burn",
-                json={
-                    "item_id": item_id,
-                    "quantity": burn_qty,
-                    "ticket_id": ticket_id,
-                },
-                timeout=5,
-            )
-
-            processed.append({
-                "ingredient": ingredient_name,
-                "item_id": item_id,
-                "burned": burn_qty,
-                "ticket_id": ticket_id,
-                "status_code": burn_resp.status_code,
-            })
-
-    return {"status": "ok", "order_id": order_id, "deductions": processed}
+            tid = f"sq_{order_id}_{iid}"
+            r = await asyncio.to_thread(requests.post, f"{API_BASE}/burn", json={"item_id": iid, "quantity": burn_qty, "ticket_id": tid, "burn_uuid": tid}, timeout=5)
+            out.append({"ingredient": ing, "burned": burn_qty if r.ok else 0, "ticket_id": tid, "code": r.status_code})
+    return {"status": "ok", "order_id": order_id, "deductions": out}

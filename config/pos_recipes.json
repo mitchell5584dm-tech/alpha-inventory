@@ -1,18 +1,5 @@
 {
-  "Classic Smash Burger": {
-    "Ground Beef": 0.375,
-    "Burger Buns": 1.0,
-    "Romaine Lettuce": 0.125
-  },
-  "16in Cheese Pizza": {
-    "Mozzarella Cheese": 0.625,
-    "Tomato Sauce": 6.0,
-    "Olive Oil": 0.5,
-    "Fresh Basil": 0.25
-  },
-  "Grilled Chicken Salad": {
-    "Chicken Breast": 0.5,
-    "Romaine Lettuce": 1.0,
-    "Olive Oil": 1.0
-  }
+  "Classic Smash Burger": {"Ground Beef": 0.375, "Burger Buns": 1.0, "Romaine Lettuce": 0.125},
+  "16in Cheese Pizza": {"Mozzarella Cheese": 0.625, "Tomato Sauce": 6.0, "Olive Oil": 0.5, "Fresh Basil": 0.25},
+  "Grilled Chicken Salad": {"Chicken Breast": 0.5, "Romaine Lettuce": 1.0, "Olive Oil": 1.0}
 }

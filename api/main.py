@@ -4,6 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 import api.deps as deps
 from api.routes import inventory, burns, counts, reconcile, dashboard, alerts, reorder
+from api.pos_webhook import router as pos_webhook_router
 from core.scheduler import AlertScheduler
 
 scheduler = None
@@ -31,6 +32,7 @@ app.include_router(reconcile.router, prefix="/api/v1", tags=["reconcile"])
 app.include_router(dashboard.router, prefix="/api/v1", tags=["dashboard"])
 app.include_router(alerts.router, prefix="/api/v1", tags=["alerts"])
 app.include_router(reorder.router, prefix="/api/v1", tags=["reorder"])
+app.include_router(pos_webhook_router, prefix="/api/v1")
 app.mount("/static", StaticFiles(directory="web"), name="static")
 
 
